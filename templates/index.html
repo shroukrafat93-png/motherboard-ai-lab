@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>معمل صيانة اللوحة الأم الذكي</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="bg-grid"></div>
+    <header class="topbar">
+        <div class="brand">
+            <span class="pulse-dot"></span>
+            <div>
+                <h1>معمل صيانة اللوحة الأم الذكي</h1>
+                <p id="scenarioSymptom">{{ scenario.symptom }}</p>
+            </div>
+        </div>
+
+        <div class="scenario-picker">
+            <label for="scenarioSelect">السيناريو:</label>
+            <select id="scenarioSelect" onchange="changeScenario()">
+                {% for sc in scenarios %}
+                <option value="{{ sc.id }}" {% if sc.id == scenario.id %}selected{% endif %}>
+                    {{ sc.title }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+    </header>
+
+    <main class="workspace">
+        <!-- القسم الأيمن: البوردة التفاعلية وأدوات القياس -->
+        <section class="lab-panel">
+            <div class="telemetry-strip">
+                <div class="metric-card">
+                    <span class="metric-label">قراءة الأفوميتر</span>
+                    <strong id="meterDisplay" class="metric-value neon-cyan">0.00 V</strong>
+                </div>
+                <div class="metric-card">
+                    <span class="metric-label">سحب الأمبير</span>
+                    <strong id="ampDisplay" class="metric-value neon-amber">0.00 A</strong>
+                </div>
+                <div class="metric-card">
+                    <span class="metric-label">حرارة البوردة</span>
+                    <strong id="tempDisplay" class="metric-value neon-rose">28°C</strong>
+                </div>
+            </div>
+
+            <div class="controls-bar">
+                <div class="control-group">
+                    <label for="meterMode">وضع الأفوميتر</label>
+                    <select id="meterMode">
+                        <option value="volt">فولت مستمر (DC Volt)</option>
+                        <option value="diode">وضع الدايود (Diode)</option>
+                    </select>
+                </div>
+
+                <button id="powerBtn" class="btn-power" onclick="togglePower()">
+                    تشغيل الباور سبلاي
+                </button>
+            </div>
+
+            <!-- لوحة أم تفاعلية بـ SVG -->
+            <div class="svg-board-wrap">
+                <div class="board-caption">
+                    <span>اضغطي على أي نقطة أو مكون على البوردة للقياس والتحليل</span>
+                    <span id="activePointBadge" class="badge">لم يتم اختيار نقطة بعد</span>
+                </div>
+
+                <svg id="motherboardSvg" viewBox="0 0 760 390" class="board-svg" role="img" aria-label="لوحة أم تفاعلية">
+                    <!-- جسم اللوحة الأم -->
+                    <rect x="16" y="14" width="728" height="362" rx="18" class="pcb-body" />
+                    <rect x="30" y="28" width="700" height="334" rx="12" class="pcb-inner" />
+
+                    <!-- معالج وشرائح ديكور -->
+                    <rect x="440" y="72" width="165" height="165" rx="10" class="chip-decor" />
+                    <text x="522" y="150" text-anchor="middle" class="chip-text">CPU / PCH</text>
+                    <text x="522" y="172" text-anchor="middle" class="chip-sub">SYSTEM BUS</text>
+
+                    <rect x="440" y="262" width="165" height="68" rx="8" class="chip-decor" />
+                    <text x="522" y="301" text-anchor="middle" class="chip-text">RAM SLOTS</text>
+
+                    <!-- مسارات النحاس (Traces) -->
+                    <path id="trace-vin" d="M 120 88 H 245" class="trace-line" />
+                    <path id="trace-alw" d="M 275 112 V 195 H 155" class="trace-line" />
+                    <path id="trace-cap" d="M 275 112 V 275 H 295" class="trace-line" />
+                    <path id="trace-bios" d="M 275 112 H 395 V 296 H 365" class="trace-line" />
+
+                    <!-- 1. نقطة مدخل الشاحن 19V_VIN -->
+<g id="node-VIN_19V" class="probe-node" onclick="measure('VIN_19V')">
+                        <rect x="52" y="60" width="136" height="56" rx="10" class="node-box" />
+                        <text x="120" y="84" text-anchor="middle" class="node-title">19V_VIN</text>
+                        <text x="120" y="103" text-anchor="middle" class="node-sub">مدخل الشاحن</text>
+                    </g>
+
+                    <!-- 2. نقطة مسار 3.3V_ALW -->
+                    <g id="node-ALW_3V" class="probe-node" onclick="measure('ALW_3V')">
+                        <rect x="215" y="60" width="142" height="56" rx="10" class="node-box" />
+                        <text x="286" y="84" text-anchor="middle" class="node-title">3.3V_ALW</text>
+                        <text x="286" y="103" text-anchor="middle" class="node-sub">مسار الاستعداد</text>
+                    </g>
+
+                    <!-- 3. نقطة مكثف C105 -->
+                    <g id="node-CAP_C105" class="probe-node" onclick="measure('CAP_C105')">
+                        <rect x="64" y="172" width="146" height="60" rx="10" class="node-box" />
+                        <circle id="heatGlow" cx="137" cy="202" r="38" class="heat-aura" />
+                        <text x="137" y="197" text-anchor="middle" class="node-title">C105</text>
+                        <text x="137" y="216" text-anchor="middle" class="node-sub">مكثف على 3.3V</text>
+                    </g>
+
+                    <!-- 4. نقطة تغذية BIOS -->
+                    <g id="node-BIOS_VCC" class="probe-node" onclick="measure('BIOS_VCC')">
+                        <rect x="220" y="268" width="150" height="58" rx="10" class="node-box" />
+                        <text x="295" y="292" text-anchor="middle" class="node-title">BIOS_VCC</text>
+                        <text x="295" y="311" text-anchor="middle" class="node-sub">تغذية شريحة BIOS</text>
+                    </g>
+                </svg>
+            </div>
+
+            <!-- أزرار قياس سريعة أسفل البوردة -->
+            <div class="quick-points">
+                <button class="chip-btn" onclick="measure('VIN_19V')">قياس 19V_VIN</button>
+                <button class="chip-btn" onclick="measure('ALW_3V')">قياس 3.3V_ALW</button>
+                <button class="chip-btn" onclick="measure('CAP_C105')">قياس مكثف C105</button>
+                <button class="chip-btn" onclick="measure('BIOS_VCC')">قياس BIOS_VCC</button>
+            </div>
+        </section>
+
+        <!-- القسم الأيسر: المدرب الذكي السقراطي -->
+        <aside class="mentor-panel">
+            <div class="mentor-header">
+                <div>
+                    <h2>المدرب الذكي (AI Mentor)</h2>
+                    <span id="mentorModeTag" class="mode-pill">وضع التوجيه السقراطي</span>
+                </div>
+                <button class="btn-defend" onclick="defendDiagnosis()">دفاع عن التشخيص</button>
+            </div>
+
+            <div id="chatBox" class="chat-box">
+                <div class="msg bot-msg">
+                    أهلاً بكِ في معمل الصيانة! شغّلي الباور سبلاي أو اختاري وضع الأفوميتر واضغطي على أي نقطة في البوردة لنبدأ التحليل معًا.
+                </div>
+            </div>
+
+            <div class="chat-input-bar">
+                <input
+                    type="text"
+                    id="userInput"
+                    placeholder="اكتبي تحليلك أو سؤالك أو دافعي عن تشخيصك..."
+                    onkeydown="if (event.key === 'Enter') sendMessage()"
+                />
+                <button class="btn-send" onclick="sendMessage()">إرسال</button>
+            </div>
+        </aside>
+    </main>
+
+    <script id="initialScenarioData" type="application/json">
+        {{ scenario | tojson }}
+    </script>
+    <script id="allScenariosData" type="application/json">
+        {{ scenarios | tojson }}
+    </script>
+    <script>
+        window.INITIAL_SCENARIO = JSON.parse(
+            document.getElementById("initialScenarioData").textContent
+        );
+        window.ALL_SCENARIOS = {};
+        JSON.parse(document.getElementById("allScenariosData").textContent).forEach((sc) => {
+            window.ALL_SCENARIOS[sc.id] = sc;
+        });
+    </script>
+    <script src="/static/app.js"></script>
+        
+</body>
+</html>
